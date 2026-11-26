@@ -846,7 +846,11 @@ pub extern "C" fn attr_init(attr: *mut c_void) -> c_int {
     let Some(a) = (unsafe { overlay_ref::<BionicAttr>(attr) }) else {
         return libc_einval();
     };
-    status_of(reinit(a, |p| {
+    // Do not destroy a previous backing object here: on a re-init the stored
+    // pointer may be stale or overwritten by the engine, and passing it to
+    // glibc crashed at pthread_attr_destroy. Leaking the old object is safer.
+    a.state().store(UNINIT, Ordering::Release);
+    status_of(resolve(a, |p| {
         // SAFETY: `p` is a fresh BACKING_SIZE block, far larger than glibc's
         // `pthread_attr_t`.
         unsafe { pthread_attr_init(p) };
